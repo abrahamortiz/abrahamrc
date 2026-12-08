@@ -21,4 +21,4 @@ require('kanagawa').setup {
   },
 }
 
-vim.cmd.colorscheme 'kanagawa'
+-- vim.cmd.colorscheme 'kanagawa'

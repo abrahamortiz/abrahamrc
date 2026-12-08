@@ -14,6 +14,10 @@ require('catppuccin').setup {
       enabled = true,
     },
   },
+  background = {
+    dark = 'macchiato',
+    light = 'latte',
+  },
 }
 
--- vim.cmd.colorscheme 'catppuccin-macchiato'
+vim.cmd.colorscheme 'catppuccin'

@@ -1,15 +1,12 @@
 # abrahamrc
 
-Personal configuration files for Neovim, tmux, Ghostty and a few other tools.
+Personal configuration files for Neovim and a few other tools.
 
 ## Structure
 
 ```
 ├── nvim/          # Neovim configuration (init.lua, config/ and plugins/)
-├── tmux/          # tmux configuration
-├── ghostty/       # Ghostty terminal configuration
 ├── opencode/      # opencode configuration (model and TUI theme)
-├── workmux/       # workmux configuration (git worktree sessions)
 ├── tinycast/      # tinycast launcher settings
 └── LICENSE
 ```
@@ -32,29 +29,12 @@ A Neovim setup using the native `vim.pack` plugin manager (Neovim 0.12+). See
 - **Files and buffers**: oil, mini.bufremove
 - **Markdown**: render-markdown, live-preview
 
-## tmux
-
-tmux config using the TPM plugin manager.
-
-- **Plugins**: tmux-sensible, tmux-resurrect
-- **Status bar**: at the top, shows the session name and the window list
-- **Key bindings**: `C-a` prefix, vi-style pane navigation (`h`/`j`/`k`/`l`)
-  and resizing (`H`/`J`/`K`/`L`), `-`/`|` splits, `r` reloads the config
-
-## Ghostty
-
-Kanagawa theme (Lotus for light mode, Wave for dark mode) with the
-MesloLGS Nerd Font Mono font.
-
 ## Installation
 
-Clone the repository and symlink the configs from the repo root:
+Clone the repository and symlink the config from the repo root:
 
 ```bash
 ln -sf "$PWD/nvim" ~/.config/nvim
-ln -sf "$PWD/tmux/tmux.conf" ~/.tmux.conf
-ln -sf "$PWD/ghostty" ~/.config/ghostty
 ```
 
-Neovim fetches plugins on first launch. For tmux, install TPM and press
-`C-a I` to fetch plugins.
+Neovim fetches plugins on first launch.

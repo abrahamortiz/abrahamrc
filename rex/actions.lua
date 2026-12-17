@@ -1,4 +1,4 @@
--- Worktree actions.
+-- Worktree, pane and resize actions (bound in keys.lua).
 --
 --   worktree  branch?, base?, cwd?   new worktree on a branch + session (lazygit | claude/nvim | shell)
 --   review    name?,   base?, cwd?   detached review worktree + session (lazygit | claude | tuicr)
@@ -109,7 +109,10 @@ local function default_base(root)
 		return trim(r.stdout)
 	end
 	for _, b in ipairs({ "main", "master" }) do
-		r = rex.exec({ "git", "-C", root, "show-ref", "--verify", "--quiet", "refs/remotes/origin/" .. b }, { env = EXEC_ENV })
+		r = rex.exec(
+			{ "git", "-C", root, "show-ref", "--verify", "--quiet", "refs/remotes/origin/" .. b },
+			{ env = EXEC_ENV }
+		)
 		if r and r.ok then
 			return "origin/" .. b
 		end
@@ -204,7 +207,8 @@ rex.action({
 	keywords = "git worktree branch rexwt",
 	args = { branch = "string?", base = "string?", cwd = "string?" },
 	run = function(ctx, args)
-		local branch, base = ask(args, "branch", "New worktree: branch [base]", "feat/LV-1234-login [base, default: origin/HEAD]")
+		local branch, base =
+			ask(args, "branch", "New worktree: branch [base]", "feat/LV-1234-login [base, default: origin/HEAD]")
 		local root, project = repo(args)
 		base = base or default_base(root)
 		local label = branch:gsub("/", "-")
@@ -261,5 +265,190 @@ rex.action({
 			block({ "claude" }, { cwd = dir, keep_open = true }),
 			block({ "tuicr" }, { cwd = dir, keep_open = true }),
 		}, 2)
+	end,
+})
+
+-- Ask a yes/no-style question with a list of choices; returns the chosen id.
+local function choose(title, items)
+	local id, reason = rex.ui.pick({ title = title, items = items })
+	if not id or id == "cancel" then
+		error("cancelled" .. (reason and (" (" .. tostring(reason) .. ")") or ""), 0)
+	end
+	return id
+end
+
+-- The worktree the pane is in: its dir, the main checkout and the branch ("" when detached).
+local function current_worktree(args)
+	local cwd = args.cwd or pane_cwd()
+	local wt = run({ "git", "rev-parse", "--show-toplevel" }, { cwd = cwd })
+	local common = run({ "git", "rev-parse", "--path-format=absolute", "--git-common-dir" }, { cwd = cwd })
+	local root = common:gsub("/%.git/?$", "")
+	if wt == root then
+		error(wt .. " is the main checkout, not a worktree", 0)
+	end
+	return wt, root, run({ "git", "branch", "--show-current" }, { cwd = wt })
+end
+
+-- Close the Rex session named after the worktree, if there is one.
+local function close_session_for(wt)
+	local label = wt:match("([^/]+)$")
+	local res = rex.call("session.list", {})
+	for _, s in ipairs(res and res.sessions or {}) do
+		-- destroying a session needs a connection attached to it
+		if s.label == label and rex.call("session.attach", { session_id = s.session_id }) then
+			rex.call("session.destroy", { session_id = s.session_id })
+		end
+	end
+end
+
+-- workmux remove: remove the worktree, its branch (if merged, or with force) and its session.
+rex.action({
+	name = "worktree_remove",
+	title = "Remove Worktree…",
+	description = "Remove this worktree, its branch and its session without merging",
+	category = "Worktrees",
+	keywords = "git worktree remove delete workmux",
+	args = { cwd = "string?", force = "boolean?" },
+	run = function(ctx, args)
+		local wt, root, branch = current_worktree(args)
+		local force = args.force
+		if force == nil then
+			force = choose("Remove " .. wt:match("([^/]+)$") .. "?", {
+				{
+					id = "remove",
+					title = "Remove",
+					subtitle = "Keeps an unmerged branch; fails on uncommitted changes",
+				},
+				{ id = "force", title = "Force remove", subtitle = "Discards changes and deletes the branch" },
+				{ id = "cancel", title = "Cancel" },
+			}) == "force"
+		end
+		local remove = { "git", "-C", root, "worktree", "remove" }
+		if force then
+			remove[#remove + 1] = "--force"
+		end
+		remove[#remove + 1] = wt
+		run(remove)
+		local kept
+		if branch ~= "" then
+			local r = rex.exec({ "git", "-C", root, "branch", force and "-D" or "-d", branch }, { env = EXEC_ENV })
+			kept = not (r and r.ok) and branch or nil
+		end
+		close_session_for(wt)
+		return { removed = wt, branch_kept = kept }
+	end,
+})
+
+rex.action({
+	name = "tab_here",
+	title = "New Tab Here",
+	description = "Open a tab whose shell starts in the focused pane's directory",
+	category = "Panes",
+	run = function(ctx, args)
+		local res, err = rex.session.new_window({ layout = block(nil, { cwd = pane_cwd() }) })
+		if not res then
+			error(tostring(err), 0)
+		end
+		return res
+	end,
+})
+
+-- tmux `bind -r`: resize once, then stay in the resize mode so H/J/K/L repeat.
+rex.action({
+	name = "resize_repeat",
+	title = "Resize Pane (repeatable)",
+	category = "Panes",
+	args = { direction = "string" },
+	run = function(ctx, args)
+		rex.client.queue("pane.resize", { direction = args.direction })
+		rex.client.queue("client.mode.enter", { name = "resize" })
+	end,
+})
+
+-- tmux `{` / `}`: swap the focused pane with the previous/next pane in layout order.
+rex.action({
+	name = "swap_pane",
+	title = "Swap Pane",
+	description = "Swap the focused pane with the previous or next pane in its tab",
+	category = "Panes",
+	args = { direction = "string" },
+	run = function(ctx, args)
+		local view, err = rex.session.view({})
+		if not view then
+			error(tostring(err), 0)
+		end
+		for _, w in ipairs(view.windows or {}) do
+			for _, layer in ipairs(w.layers or {}) do
+				local ids = {}
+				for i, b in ipairs(layer.blocks or {}) do
+					ids[i] = b.block_id
+				end
+				for i, id in ipairs(ids) do
+					if id == ctx.block_id then
+						if #ids < 2 then
+							return
+						end
+						local j = args.direction == "previous" and i - 1 or i + 1
+						j = (j - 1) % #ids + 1
+						local ok, serr = rex.session.swap_blocks({ block_id = id, other_block_id = ids[j] })
+						if not ok then
+							error(tostring(serr), 0)
+						end
+						return
+					end
+				end
+			end
+		end
+		error("can't find the focused pane", 0)
+	end,
+})
+
+-- tmux `.` (move-window): move the current tab to position N (1 = first).
+rex.action({
+	name = "move_tab",
+	title = "Move Tab to Position…",
+	description = "Move the current tab to a position in the tab order",
+	category = "Panes",
+	args = { position = "integer?" },
+	run = function(ctx, args)
+		local pos = args.position
+		if not pos then
+			local text, reason = rex.ui.input({ title = "Move tab to position", placeholder = "1" })
+			if not text then
+				error("cancelled (" .. tostring(reason) .. ")", 0)
+			end
+			pos = tonumber(trim(text))
+		end
+		if not pos or pos < 1 or pos % 1 ~= 0 then
+			error("position must be a whole number from 1", 0)
+		end
+
+		local view, err = rex.session.view({})
+		if not view then
+			error(tostring(err), 0)
+		end
+		local current, others = nil, {}
+		for _, w in ipairs(view.windows or {}) do
+			local mine = false
+			for _, layer in ipairs(w.layers or {}) do
+				for _, b in ipairs(layer.blocks or {}) do
+					mine = mine or b.block_id == ctx.block_id
+				end
+			end
+			if mine then
+				current = w.window_id
+			else
+				others[#others + 1] = w.window_id
+			end
+		end
+		if not current then
+			error("can't find the current tab", 0)
+		end
+
+		-- others[pos] is the tab that ends up right after it; none means the end
+		local ok, merr = rex.session.move_window({ window_id = current, before_window_id = others[pos] })
+		if not ok then
+			error(tostring(merr), 0)
+		end
 	end,
 })

@@ -20,18 +20,19 @@ local logo = [[
 ]]
 
 dashboard.section.header.val = vim.split(logo, '\n')
-dashboard.section.header.opts.hl = 'String'
 
 dashboard.section.buttons.val = {
-  dashboard.button('<Leader>sf', '  Search File'),
-  dashboard.button('<Leader>sg', '  Search by Grep'),
-  dashboard.button('<Leader>pu', '  Update Plugins'),
-  dashboard.button('q', '  Quit', ':qa<cr>'),
+  dashboard.button('.', '  Recent Files', ':FzfLua oldfiles<CR>'),
+  dashboard.button('e', '  New File', ':ene <BAR> startinsert<CR>'),
+  dashboard.button('f', '  Search File', ':FzfLua files<CR>'),
+  dashboard.button('g', '  Search by Grep', ':FzfLua live_grep<CR>'),
+  dashboard.button('m', '  Mason', ':Mason<CR>'),
+  dashboard.button('c', '  Neovim Config', ':FzfLua files follow=true cwd=' .. vim.fn.stdpath 'config' .. '<CR>'),
+  dashboard.button('?', '  Keymaps', ':FzfLua keymaps<CR>'),
+  dashboard.button('u', '  Update Plugins', ':lua vim.pack.update()<CR>'),
+  dashboard.button('q', '  Quit', ':qa<CR>'),
 }
 
 dashboard.section.footer.val = footer()
-dashboard.section.footer.opts.hl = 'Constant'
-
 alpha.setup(dashboard.opts)
-
 vim.cmd [[ autocmd FileType alpha setlocal nofoldenable ]]

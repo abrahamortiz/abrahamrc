@@ -24,7 +24,7 @@ A Neovim setup using the native `vim.pack` plugin manager (Neovim 0.12+). See
 - **Search**: fzf-lua (files, grep, LSP pickers and `vim.ui.select`)
 - **Treesitter**: nvim-treesitter (`main` branch), auto-installs parsers for
   detected filetypes
-- **Git**: gitsigns, diffview
+- **Git**: gitsigns
 - **UI**: kanagawa (colorscheme), alpha (dashboard), mini.statusline,
   mini.clue, mini.notify, mini.icons, aerial (symbol outline), zen-mode
 - **Files and buffers**: oil, mini.bufremove

@@ -22,6 +22,7 @@ rex.bind("resize/enter", "client.mode.exit")
 -- tmux defaults: $ renames the session, , renames the tab (window); < renames the pane
 rex.bind(P .. "shift+4", "session.rename")
 rex.bind(P .. ",", "client.tab.rename")
+rex.bind(P .. "shift+7", "session_close")
 
 -- move panes: ctrl+h/j/k/l moves the pane to that side, { } swaps it with the
 -- previous/next pane, ! breaks it out to a new tab; . moves the tab to position N

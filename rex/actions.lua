@@ -339,6 +339,21 @@ rex.action({
 	end,
 })
 
+-- Close the current session, asking first.
+rex.action({
+	name = "session_close",
+	title = "Close Session (confirm)…",
+	description = "Ask for confirmation, then close the current session",
+	category = "Panes",
+	run = function(ctx, args)
+		choose("Close this session?", {
+			{ id = "cancel", title = "Cancel" },
+			{ id = "close", title = "Close session" },
+		})
+		rex.client.queue("session.close")
+	end,
+})
+
 rex.action({
 	name = "tab_here",
 	title = "New Tab Here",

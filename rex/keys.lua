@@ -38,7 +38,6 @@ rex.bind(P .. ".", "move_tab")
 -- reload the config
 rex.bind(P .. "r", "client.config.reload")
 
--- worktrees (workmux add / remove); r is taken by reload, so review is v
+-- worktrees (closing the session with & offers to remove them); r is taken by reload, so review is v
 rex.bind(P .. "w", "worktree")
 rex.bind(P .. "v", "review")
-rex.bind(P .. "x", "worktree_remove")

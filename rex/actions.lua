@@ -278,8 +278,8 @@ local function choose(title, items)
 end
 
 -- The worktree the pane is in: its dir, the main checkout and the branch ("" when detached).
-local function current_worktree(args)
-	local cwd = args.cwd or pane_cwd()
+local function current_worktree()
+	local cwd = pane_cwd()
 	local wt = run({ "git", "rev-parse", "--show-toplevel" }, { cwd = cwd })
 	local common = run({ "git", "rev-parse", "--path-format=absolute", "--git-common-dir" }, { cwd = cwd })
 	local root = common:gsub("/%.git/?$", "")
@@ -289,67 +289,53 @@ local function current_worktree(args)
 	return wt, root, run({ "git", "branch", "--show-current" }, { cwd = wt })
 end
 
--- Close the Rex session named after the worktree, if there is one.
-local function close_session_for(wt)
-	local label = wt:match("([^/]+)$")
-	local res = rex.call("session.list", {})
-	for _, s in ipairs(res and res.sessions or {}) do
-		-- destroying a session needs a connection attached to it
-		if s.label == label and rex.call("session.attach", { session_id = s.session_id }) then
-			rex.call("session.destroy", { session_id = s.session_id })
-		end
+-- Remove a worktree and its branch. Without force, git refuses a dirty worktree (error)
+-- and keeps an unmerged branch; returns the branch name when it was kept.
+local function remove_worktree(wt, root, branch, force)
+	local remove = { "git", "-C", root, "worktree", "remove" }
+	if force then
+		remove[#remove + 1] = "--force"
 	end
+	remove[#remove + 1] = wt
+	run(remove)
+	if branch == "" then
+		return nil
+	end
+	local r = rex.exec({ "git", "-C", root, "branch", force and "-D" or "-d", branch }, { env = EXEC_ENV })
+	return not (r and r.ok) and branch or nil
 end
 
--- workmux remove: remove the worktree, its branch (if merged, or with force) and its session.
-rex.action({
-	name = "worktree_remove",
-	title = "Remove Worktree…",
-	description = "Remove this worktree, its branch and its session without merging",
-	category = "Worktrees",
-	keywords = "git worktree remove delete workmux",
-	args = { cwd = "string?", force = "boolean?" },
-	run = function(ctx, args)
-		local wt, root, branch = current_worktree(args)
-		local force = args.force
-		if force == nil then
-			force = choose("Remove " .. wt:match("([^/]+)$") .. "?", {
-				{
-					id = "remove",
-					title = "Remove",
-					subtitle = "Keeps an unmerged branch; fails on uncommitted changes",
-				},
-				{ id = "force", title = "Force remove", subtitle = "Discards changes and deletes the branch" },
-				{ id = "cancel", title = "Cancel" },
-			}) == "force"
-		end
-		local remove = { "git", "-C", root, "worktree", "remove" }
-		if force then
-			remove[#remove + 1] = "--force"
-		end
-		remove[#remove + 1] = wt
-		run(remove)
-		local kept
-		if branch ~= "" then
-			local r = rex.exec({ "git", "-C", root, "branch", force and "-D" or "-d", branch }, { env = EXEC_ENV })
-			kept = not (r and r.ok) and branch or nil
-		end
-		close_session_for(wt)
-		return { removed = wt, branch_kept = kept }
-	end,
-})
-
--- Close the current session, asking first.
+-- Close the current session, asking first. Inside a worktree it also offers to
+-- remove the worktree and its branch; if that fails, the session stays open.
 rex.action({
 	name = "session_close",
 	title = "Close Session (confirm)…",
-	description = "Ask for confirmation, then close the current session",
+	description = "Close the current session, optionally removing its worktree and branch",
 	category = "Panes",
 	run = function(ctx, args)
-		choose("Close this session?", {
+		local items = {
 			{ id = "cancel", title = "Cancel" },
 			{ id = "close", title = "Close session" },
-		})
+		}
+		-- errors outside a git repo and in the main checkout: only offer to close
+		local in_worktree, wt, root, branch = pcall(current_worktree)
+		if in_worktree then
+			local name = wt:match("([^/]+)$")
+			items[#items + 1] = {
+				id = "remove",
+				title = "Close and remove worktree " .. name,
+				subtitle = "Keeps an unmerged branch; fails on uncommitted changes",
+			}
+			items[#items + 1] = {
+				id = "force",
+				title = "Close and force remove worktree " .. name,
+				subtitle = "Discards changes and deletes the branch",
+			}
+		end
+		local choice = choose("Close this session?", items)
+		if choice ~= "close" then
+			remove_worktree(wt, root, branch, choice == "force")
+		end
 		rex.client.queue("session.close")
 	end,
 })
